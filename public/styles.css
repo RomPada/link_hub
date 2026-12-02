@@ -389,26 +389,33 @@
   .public-footer-brand img { width: 23px; height: 23px; }
 }
 
-/* v0.6.0: optional lead link. Featured layout keeps the same card height as regular links. */
+/* Featured card: palette follows the public page accent, without changing card height. */
 .link-card-body {display:flex;align-items:center;gap:17px;width:100%;min-width:0;}
 .public-link-featured {
   position:relative;display:flex;align-items:center;gap:17px;
   min-height:85px;padding:14px 17px;
   margin-top:18px;
-  background:linear-gradient(119deg,#c6d9ff 0%,#e4edff 49%,#b6ddff 100%);
-  border:2px solid rgba(255,255,255,.95);border-radius:19px;
-  box-shadow:0 14px 39px rgba(43,104,192,.16),inset 0 1px rgba(255,255,255,.9);
-  outline:1px solid #bbd6f4;
+  background:linear-gradient(115deg,
+    color-mix(in srgb,var(--hub-accent) 13%,white) 0%,
+    color-mix(in srgb,var(--hub-accent) 8%,white) 48%,
+    color-mix(in srgb,var(--hub-accent) 25%,white) 100%);
+  border:2px solid color-mix(in srgb,var(--hub-accent) 30%,white);border-radius:19px;
+  box-shadow:0 14px 39px color-mix(in srgb,var(--hub-accent) 15%,transparent),inset 0 1px rgba(255,255,255,.9);
+  outline:1px solid color-mix(in srgb,var(--hub-accent) 40%,white);
 }
 .public-link-featured:hover,.public-link-featured:focus-visible {
-  border-color:#fff;outline-color:#7db6e9;box-shadow:0 19px 48px rgba(43,104,192,.24);
+  border-color:color-mix(in srgb,var(--hub-accent) 55%,white);
+  outline-color:color-mix(in srgb,var(--hub-accent) 65%,white);
+  box-shadow:0 17px 42px color-mix(in srgb,var(--hub-accent) 22%,transparent),inset 0 1px rgba(255,255,255,.95);
 }
 .public-link-featured .featured-tag {
   position:absolute;left:16px;top:0;transform:translateY(-50%);
   display:inline-flex;align-items:center;gap:7px;padding:7px 13px;
   border:1px solid rgba(255,255,255,.9);border-radius:999px;
-  background:linear-gradient(180deg,#5b86da 0%,#325da8 100%);
-  box-shadow:0 8px 20px rgba(33,64,119,.18),inset 0 1px rgba(255,255,255,.3);
+  background:linear-gradient(140deg,
+    color-mix(in srgb,var(--hub-accent) 42%,#102345),
+    color-mix(in srgb,var(--hub-accent) 27%,#0b1730));
+  box-shadow:0 8px 20px color-mix(in srgb,var(--hub-accent) 24%,transparent),inset 0 1px rgba(255,255,255,.24);
   color:#fff;font-size:11px;font-weight:850;letter-spacing:.03em;
   white-space:nowrap;z-index:2;
 }
@@ -416,7 +423,25 @@
 .public-link-featured .public-link-icon {width:52px;height:52px;border-radius:15px;background:rgba(255,255,255,.68);box-shadow:0 5px 13px rgba(33,83,151,.08);}
 .public-link-featured .public-link-text strong {font-size:16px;color:#091d41;}
 .public-link-featured .public-link-text small {font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#45628d;}
-.public-link-featured .public-link-arrow {width:40px;height:40px;border-radius:50%;flex:0 0 40px;background:linear-gradient(155deg,#317dce,#143878);color:#fff;font-size:20px;box-shadow:0 5px 16px #244e8e35;}
+/* Higher specificity than the generic .public-link:hover arrow, so it never turns pale. */
+.landing-shell .public-link-featured .public-link-arrow {
+  width:40px;height:40px;border-radius:50%;flex:0 0 40px;
+  color:#fff;font-size:20px;
+  background:linear-gradient(150deg,
+    color-mix(in srgb,var(--hub-accent) 42%,#102345),
+    color-mix(in srgb,var(--hub-accent) 28%,#0b1730));
+  box-shadow:0 6px 16px color-mix(in srgb,var(--hub-accent) 28%,transparent);
+  transition:background .18s ease,transform .18s ease,box-shadow .18s ease;
+}
+.landing-shell .public-link-featured:hover .public-link-arrow,
+.landing-shell .public-link-featured:focus-visible .public-link-arrow {
+  color:#fff;
+  background:linear-gradient(150deg,
+    color-mix(in srgb,var(--hub-accent) 35%,#0b1730),
+    color-mix(in srgb,var(--hub-accent) 22%,#071327));
+  transform:translateX(2px);
+  box-shadow:0 8px 20px color-mix(in srgb,var(--hub-accent) 35%,transparent);
+}
 .featured-setting-toggle {display:flex!important;align-items:center;gap:13px;cursor:pointer;padding:15px 17px;background:#fff;border:1px solid #d7e4f3;border-radius:14px;}
 .featured-setting-toggle input {flex:0 0 19px;width:19px;height:19px;accent-color:#416cda;}
 .featured-setting-toggle span {display:grid;gap:3px;}

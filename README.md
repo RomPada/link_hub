@@ -1,10 +1,10 @@
 # LinkHub
 
-> **Current version: v0.6.0.** The first visible destination can be featured on the public page, recent analytics events can be deleted individually, and browser-confirmed visits use idempotency protection. Android push notifications now use a dedicated monochrome badge. **Apply D1 migration `0006_featured_and_view_dedup.sql` before deploying.**
+> **Current version: v0.6.1.** The first visible destination can be featured on the public page, recent analytics events can be deleted individually, and browser-confirmed visits use idempotency protection. Android push notifications now use a dedicated monochrome badge. **Apply D1 migration `0006_featured_and_view_dedup.sql` before deploying.**
 
 A self-hosted, single-profile link landing page with independent analytics for incoming visits and outbound destination clicks. Built on **Cloudflare Workers**, **Cloudflare D1**, and lightweight browser-native HTML/CSS/JavaScript.
 
-**Version:** 0.6.0 · **Runtime:** Cloudflare Workers · **Database:** D1 (SQLite) · **Default public language:** English
+**Version:** 0.6.1 · **Runtime:** Cloudflare Workers · **Database:** D1 (SQLite) · **Default public language:** English
 
 ## Overview
 
@@ -26,7 +26,7 @@ Source attribution reflects the entry URL used, not a verified upstream website.
 **Public page**
 
 - Responsive social-style profile with cover image, overlapping avatar, display name, headline, and bio. Cover and avatar can use HTTPS image URLs or uploaded PNG/JPEG/WebP images (256 KiB each). A built-in gradient and monogram are the fallbacks.
-- Single ordered list of destination buttons with editable descriptions, colors, order, and visibility (no categories). Optionally emphasize the first active destination using **Appearance → Featured link**. Enabled by default; the badge follows button ordering.
+- Single ordered list of destination buttons with editable descriptions, colors, order, and visibility (no categories). Optionally emphasize the first active destination using **Appearance → Featured link**. Enabled by default; the badge follows button ordering and the featured card uses the public profile accent color.
 - Destination icons with a styled, keyboard-operable mode selector: automatic `/favicon.ico` from the destination origin, custom image URL, upload (PNG/WebP/ICO, up to 60 KiB), or the default arrow. A missing auto icon falls back to the arrow.
 - Editable browser favicon (PNG/WebP/ICO), stored in D1.
 - Live accent color applied to highlights, link arrows, and interactive states.

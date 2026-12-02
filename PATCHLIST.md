@@ -1,5 +1,18 @@
 # LinkHub · Release Notes
 
+## v0.6.1 — Featured card follows the public accent theme
+
+- Replaced fixed blue Featured-card gradients, borders, badge and shadows with colors derived from **Appearance → Accent color**.
+- Kept the Featured card at the same height as regular destination cards and its badge overlaid on the top edge.
+- Fixed the hover/focus arrow contrast: a specific dark, accent-tinted background now overrides the generic link-hover rule, keeping the white arrow visible.
+- Retained responsive sizing, link ordering, all existing routes, analytics, notifications, and public favicon behavior.
+- No database migration or configuration changes required.
+
+**Commit:** `fix: theme featured card and preserve arrow contrast`  
+**Tag:** `v0.6.1`
+
+---
+
 ## v0.6.0 — Featured destination, reliable page views, notification badge
 
 - Added **Delete** actions to the Recent activity table with the existing confirmation dialog and authenticated deletion endpoint; analytics refreshes afterward.
