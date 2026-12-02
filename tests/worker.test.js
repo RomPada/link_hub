@@ -44,7 +44,7 @@ function makeEnvironment(events) {
           if (sql.includes('FROM buttons')) return buttons.find((b) => b.id === this.args[0]) || null;
           return null;
         },
-        async run() { if (sql.startsWith('INSERT INTO events')) events.push(this.args); return { meta: { changes: 1 } }; },
+        async run() { if (sql.startsWith('INSERT INTO events') || sql.startsWith('INSERT OR IGNORE INTO events')) events.push(this.args); return { meta: { changes: 1 } }; },
         async all() { return { results: [] }; }
       };
       return context;
@@ -61,17 +61,22 @@ function waitContext() {
   return { tasks, waitUntil(promise) { tasks.push(promise); } };
 }
 
-test('source URL renders the hub and records an attributed page view', async () => {
+test('source URL renders without counting until the browser confirms a view', async () => {
   const events = [], ctx = waitContext();
   const res = await worker.fetch(request('/source-one'), makeEnvironment(events), ctx);
   await Promise.all(ctx.tasks);
   assert.equal(res.status, 200);
   assert.equal((await res.text()).includes('<html'), true);
-  assert.equal(events.length, 1);
-  assert.equal(events[0][0], 'view');
-  assert.equal(events[0][1], 1);
-  assert.equal(events[0][2], 'Source One');
+  assert.equal(events.length, 0);
   assert.match(res.headers.get('set-cookie'), /lh_visitor=/);
+  const visitor = res.headers.get('set-cookie').match(/lh_visitor=([^;]+)/)?.[1];
+  const confirm=await worker.fetch(new Request('https://linkhub.example/api/visit',{method:'POST',headers:{Origin:'https://linkhub.example','Content-Type':'application/json',Cookie:`lh_visitor=${visitor}`,'User-Agent':'Mozilla/5.0 Chrome'},body:JSON.stringify({path:'/source-one',event_id:'11111111-1111-4111-8111-111111111111'})}),makeEnvironment(events),ctx);
+  await Promise.all(ctx.tasks);
+  assert.equal(confirm.status,200);
+  assert.equal(events.length,1);
+  assert.equal(events[0][0],'view');
+  assert.equal(events[0][1],1);
+  assert.equal(events[0][2],'Source One');
 });
 
 test('root visits are recorded as Direct; admin login page is not tracked', async () => {
@@ -82,8 +87,7 @@ test('root visits are recorded as Direct; admin login page is not tracked', asyn
   assert.equal(loginPage.status,200);
   assert.equal(oldAddress.status,404);
   await Promise.all(ctx.tasks);
-  assert.equal(events.length, 1);
-  assert.equal(events[0][2], 'Direct');
+  assert.equal(events.length, 0, 'A plain GET must not create a visit');
 });
 
 test('known preview bots do not count as real visits', async () => {

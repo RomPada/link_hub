@@ -47,5 +47,5 @@ test('installed PWAs and public fallback icon assets remain present and independ
   }
   assert.match(read('public/index.html'), /href="\/site-icon"/);
   assert.match(read('src/worker.js'), /SELECT favicon_data FROM settings/);
-  assert.match(read('public/sw.js'), /\/icons\/admin-192.png/);
+  assert.match(read('public/sw.js'), /\/icons\/notification-badge-96.png/);
 });

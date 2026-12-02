@@ -388,3 +388,40 @@
   .public-footer .public-footer-brand { gap: 6px; }
   .public-footer-brand img { width: 23px; height: 23px; }
 }
+
+/* v0.6.0: optional lead link. Regular destinations retain their existing layout. */
+.link-card-body {display:flex;align-items:center;gap:17px;width:100%;min-width:0;}
+.public-link-featured {
+  position:relative;display:flex;flex-direction:column;align-items:stretch;justify-content:center;
+  gap:17px;min-height:168px;padding:21px 24px 26px;
+  background:linear-gradient(119deg,#c6d9ff 0%,#e4edff 49%,#b6ddff 100%);
+  border:2px solid rgba(255,255,255,.95);border-radius:26px;
+  box-shadow:0 14px 39px rgba(43,104,192,.16),inset 0 1px rgba(255,255,255,.9);
+  outline:1px solid #bbd6f4;
+}
+.public-link-featured:hover,.public-link-featured:focus-visible {
+  border-color:#fff;outline-color:#7db6e9;box-shadow:0 19px 48px rgba(43,104,192,.24);
+}
+.public-link-featured .featured-tag {
+  display:inline-flex;align-items:center;align-self:start;gap:7px;padding:7px 13px;
+  border:1px solid rgba(255,255,255,.86);border-radius:999px;
+  background:rgba(255,255,255,.78);box-shadow:0 3px 12px rgba(33,64,119,.06);
+  color:#214a88;font-size:11px;font-weight:850;letter-spacing:.03em;
+}
+.public-link-featured .featured-tag span {font-size:16px;line-height:1;}
+.public-link-featured .public-link-icon {width:67px;height:67px;border-radius:19px;background:rgba(255,255,255,.68);box-shadow:0 5px 13px rgba(33,83,151,.08);}
+.public-link-featured .public-link-text strong {font-size:clamp(18px,3vw,22px);color:#091d41;}
+.public-link-featured .public-link-text small {font-size:13px;white-space:normal;color:#45628d;}
+.public-link-featured .public-link-arrow {width:47px;height:47px;border-radius:50%;flex:0 0 47px;background:linear-gradient(155deg,#317dce,#143878);color:#fff;font-size:23px;box-shadow:0 5px 16px #244e8e35;}
+.featured-setting-toggle {display:flex!important;align-items:center;gap:13px;cursor:pointer;padding:15px 17px;background:#fff;border:1px solid #d7e4f3;border-radius:14px;}
+.featured-setting-toggle input {flex:0 0 19px;width:19px;height:19px;accent-color:#416cda;}
+.featured-setting-toggle span {display:grid;gap:3px;}
+.featured-setting-toggle small {font-size:12px;color:#7588a3;font-weight:400;}
+@media(max-width:620px){
+  .public-link-featured {padding:17px 16px 21px;min-height:157px;gap:15px;border-radius:21px;}
+  .public-link-featured .link-card-body {gap:12px;}
+  .public-link-featured .public-link-icon {width:57px;height:57px;border-radius:16px;}
+  .public-link-featured .public-link-arrow {width:39px;height:39px;flex-basis:39px;font-size:20px;}
+  .public-link-featured .public-link-text strong {font-size:17px;}
+  .public-link-featured .public-link-text small {font-size:11px;}
+}

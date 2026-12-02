@@ -1,10 +1,10 @@
 # LinkHub
 
-> **Current version: v0.5.4.** LinkHub uses a fixed, rounded-square icon with transparent outer corners for the admin dashboard, admin PWA, and public-page footer. The public page's **browser favicon remains configurable** under **Appearance → Site favicon**. Admin and public icon preferences are independent. No D1 migration is required for this update.
+> **Current version: v0.6.0.** The first visible destination can be featured on the public page, recent analytics events can be deleted individually, and browser-confirmed visits use idempotency protection. Android push notifications now use a dedicated monochrome badge. **Apply D1 migration `0006_featured_and_view_dedup.sql` before deploying.**
 
 A self-hosted, single-profile link landing page with independent analytics for incoming visits and outbound destination clicks. Built on **Cloudflare Workers**, **Cloudflare D1**, and lightweight browser-native HTML/CSS/JavaScript.
 
-**Version:** 0.5.4 · **Runtime:** Cloudflare Workers · **Database:** D1 (SQLite) · **Default public language:** English
+**Version:** 0.6.0 · **Runtime:** Cloudflare Workers · **Database:** D1 (SQLite) · **Default public language:** English
 
 ## Overview
 
@@ -14,7 +14,7 @@ These are independent metrics:
 
 | Metric | Definition |
 | --- | --- |
-| Page views | Counted page visits, excluding detected bots and prefetches |
+| Page views | Browser-confirmed page openings; duplicate event IDs and rapid repeats by the same visitor and source are suppressed |
 | Unique visitors | Approximate distinct browser identifiers for page views within the selected period |
 | Outbound clicks | Clicks on a configured destination button |
 | Click-through rate | Outbound clicks divided by page views; not a per-visitor conversion rate |
@@ -26,7 +26,7 @@ Source attribution reflects the entry URL used, not a verified upstream website.
 **Public page**
 
 - Responsive social-style profile with cover image, overlapping avatar, display name, headline, and bio. Cover and avatar can use HTTPS image URLs or uploaded PNG/JPEG/WebP images (256 KiB each). A built-in gradient and monogram are the fallbacks.
-- Single ordered list of destination buttons with editable descriptions, colors, order, and visibility (no categories).
+- Single ordered list of destination buttons with editable descriptions, colors, order, and visibility (no categories). Optionally emphasize the first active destination using **Appearance → Featured link**. Enabled by default; the badge follows button ordering.
 - Destination icons with a styled, keyboard-operable mode selector: automatic `/favicon.ico` from the destination origin, custom image URL, upload (PNG/WebP/ICO, up to 60 KiB), or the default arrow. A missing auto icon falls back to the arrow.
 - Editable browser favicon (PNG/WebP/ICO), stored in D1.
 - Live accent color applied to highlights, link arrows, and interactive states.
@@ -38,13 +38,13 @@ Source attribution reflects the entry URL used, not a verified upstream website.
 - Create, edit, pause, and delete entry sources and destination buttons. The admin and public page use the same unified ordering; the up/down controls reorder across the entire list.
 - Analytics periods: Today (the default when opening the admin dashboard), 7 days, This month, All time (UTC boundaries).
 - Interactive dashboard cards for Page views, Unique visitors and Outbound clicks: open detailed event logs for the selected period (up to 250 records). CTR is a read-only calculated metric with no detail dialog.
-- Individual event deletion with confirmation (permanent, authenticated, reflected immediately in analytics).
+- Individual event deletion with confirmation directly from **Recent activity** or from detailed KPI records (permanent, authenticated, reflected immediately in analytics).
 - Human-readable country names next to ISO country codes and keyboard-accessible admin language selector.
 - Source, destination, and country rankings, a 14-day chart (today first, with scrollable, angled labels on narrow screens), and recent events showing device type.
-- English / Ukrainian admin interface; default English. The `/admn` login page is always English.
+- English admin interface; default English. The `/admn` login page is always English.
 - Installable **LinkHub Admin** PWA with its own `/admn` manifest and a service worker for browser push notifications.
 - Dedicated **Notifications** workspace with keyboard-operable custom selectors for device, source and delivery interval: up to 8 subscribed administrator devices, test pushes, per-device enable/mute, page visits, new unique visitors and outbound clicks; source filters and 0/1/5/15-minute throttling.
-- Web Push uses VAPID and Web Crypto without a paid push service. No notification permission is requested from public visitors.
+- Web Push uses VAPID and Web Crypto without a paid push service. On Android, notifications use a separate monochrome transparent badge to improve the small status-bar icon; the OS/browser still controls the final presentation. No notification permission is requested from public visitors.
 
 **Appearance and layout**
 
@@ -55,7 +55,7 @@ Source attribution reflects the entry URL used, not a verified upstream website.
 
 - No runtime dependency on third-party analytics products.
 - No React/Next.js build step; assets are deployed with one Worker.
-- D1 migration files are additive and applied using Wrangler. v0.5.0 introduced device subscriptions (`0005_notifications.sql`); v0.5.4 does not change the database schema.
+- D1 migration files are additive and applied using Wrangler. The `0006_featured_and_view_dedup.sql` migration adds a profile flag, a nullable event idempotency key, and a unique index. Existing events, links, and device subscriptions are preserved.
 - Runs on Cloudflare Free plans within the platform's request and database limits. A `*.workers.dev` deployment doesn't require a purchased domain.
 
 ## Requirements
@@ -64,23 +64,30 @@ Source attribution reflects the entry URL used, not a verified upstream website.
 - npm, a Cloudflare account, and Wrangler (installed through `npm install`).
 - An existing D1 database for upgrades, or a new database for first installation.
 
-## Upgrade from v0.5.2
+## Upgrade from v0.5.4
 
-Keep the existing GitHub repository, Cloudflare Worker, D1 database, `database_id` in `wrangler.jsonc`, `.dev.vars` and production secrets. **No D1 migration or VAPID key rotation is required for v0.5.4.**
+Keep your existing repository, Worker, D1 database, `database_id` in `wrangler.jsonc`, `.dev.vars`, and production secrets. The upgrade does **not** require rotating VAPID keys or re-registering Android devices.
+
+1. Replace the project files with this release while preserving the local secret files and D1 binding.
+2. Apply the new migration **locally** before running the new Worker:
 
 ```bash
 npm install
 npm test
+npm run db:local
 npm run dev
 ```
 
-Verify that the private `/admn` interface uses the new LinkHub mark, and that the public page footer also shows that mark. In **Appearance → Site favicon**, upload a public favicon to change the public browser tab icon; this must not change the private admin icon. Then publish the update:
+3. After checking the public page, **apply the migration to the existing remote D1** and only then deploy:
 
 ```bash
+npm run db:remote
 npm run deploy
 ```
 
-The installed admin PWA uses separate branded icon assets. Browser and Android launcher caches may retain the former icon temporarily; reopen the PWA, and if needed remove and reinstall the admin shortcut to refresh its icon. This affects the launcher icon only and does not erase server-side links, statistics or push subscriptions.
+The migration **does not delete any existing analytics rows**. It turns the first-link feature on by default (change the toggle in **Appearance → Featured link** if desired). New page-view events are recorded after the page runs JavaScript and confirms a visit. The same generated `event_id` is accepted only once; additional same-browser, same-source requests within eight seconds are treated as retries. Legitimate later visits, visits from different sources, and outbound clicks remain counted separately.
+
+A single phone may still create distinct browser identities if a third-party app opens isolated browser contexts; without invasive fingerprinting, separate browser stores cannot always be tied to one person. Historical duplicates cannot be removed reliably in bulk and may be deleted manually from **Recent activity**. This tracking behavior increases Worker requests by one browser confirmation call per visit, subject to Cloudflare Free limits.
 
 ## Quick start: local development
 
@@ -160,6 +167,7 @@ Wrangler prints the `*.workers.dev` address after deployment. Configure the prof
 | `migrations/0003_button_icons.sql` | Destination button icon mode, URL, and uploaded image |
 | `migrations/0004_profile_header.sql` | Cover-image URL/upload, uploaded avatar; disables old categories while preserving destinations and event history |
 | `migrations/0005_notifications.sql` | Browser push subscriptions and device preferences |
+| `migrations/0006_featured_and_view_dedup.sql` | Featured first-link setting, browser event ID and unique index for deduplication |
 
 Wrangler tracks applied migrations. `npm run db:local` and `npm run db:remote` apply only pending migrations in their respective databases. **Existing records are retained.** Keep a D1 backup before upgrading a production database.
 

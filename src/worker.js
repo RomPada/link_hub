@@ -1,5 +1,5 @@
 import { sendWebPush, validPushSubscription, decodeB64url } from "./web-push.js";
-/** LinkHub v0.5.4 — one Cloudflare Worker + D1 + static assets.
+/** LinkHub v0.6.0 — one Cloudflare Worker + D1 + static assets.
  * Analytics counts page visits and outbound button clicks separately.
  * No raw IP addresses or HTTP referrers are stored.
  */
@@ -330,9 +330,26 @@ async function notifyForEvent(env, event) {
   await Promise.allSettled(deliveries);
 }
 async function recordEvent(env, event) {
-  await env.DB.prepare(`INSERT INTO events(kind,source_id,source_name,button_id,button_name,visitor_id,country,device,occurred_at)
-    VALUES(?,?,?,?,?,?,?,?,?)`).bind(event.kind, event.sourceId, event.sourceName,
-    event.buttonId, event.buttonName, event.visitorId, event.country, event.device, Date.now()).run();
+  const now = Date.now();
+  let result;
+  if (event.kind === 'view') {
+    // Atomic idempotency: a duplicate event key OR a rapid retry from the same
+    // anonymous browser + source never creates another row or another push.
+    result = await env.DB.prepare(`INSERT OR IGNORE INTO events
+      (kind,source_id,source_name,button_id,button_name,visitor_id,country,device,occurred_at,event_key)
+      SELECT ?,?,?,?,?,?,?,?,?,?
+      WHERE NOT EXISTS (
+        SELECT 1 FROM events WHERE kind='view' AND visitor_id=?
+        AND source_id IS ? AND occurred_at >= ?
+      )`).bind(event.kind,event.sourceId,event.sourceName,event.buttonId,event.buttonName,
+      event.visitorId,event.country,event.device,now,event.eventKey,
+      event.visitorId,event.sourceId,now-8000).run();
+  } else {
+    result = await env.DB.prepare(`INSERT INTO events(kind,source_id,source_name,button_id,button_name,visitor_id,country,device,occurred_at)
+      VALUES(?,?,?,?,?,?,?,?,?)`).bind(event.kind, event.sourceId, event.sourceName,
+      event.buttonId, event.buttonName, event.visitorId, event.country, event.device, now).run();
+  }
+  if (!result?.meta?.changes) return; // Count and notify once per accepted event.
   // Push failures never interrupt tracking or block the visitor.
   try { await notifyForEvent(env, event); } catch (error) { console.warn('Notification dispatch unavailable',error?.message || error); }
 }
@@ -352,14 +369,39 @@ async function landing(request, env, ctx, source = null, track = true) {
   if (request.method === 'GET') {
     const visitor = visitorFrom(request);
     if (track) trackingCookies(response, request, visitor, source ? String(source.id) : '');
-    if (track && shouldCount(request)) scheduleRecord(ctx, env, {
-      kind: 'view', sourceId: source?.id ?? null, sourceName: source?.name ?? 'Direct',
-      buttonId: null, buttonName: null, visitorId: visitor.value,
-      country: countryFrom(request), device: deviceType(request.headers.get('User-Agent') || '')
-    });
+    // Public HTML responses set the visitor/source cookies only. A confirmed
+    // client-side page render sends POST /api/visit; prefetching never counts.
+
   }
   return response;
 }
+async function recordVisitFromBrowser(request, env, ctx) {
+  if (!apiOriginAllowed(request)) return fail('Invalid request origin',403);
+  if (!shouldCount(request)) return json({ok:true, recorded:false});
+  if (!request.headers.get('Content-Type')?.toLowerCase().startsWith('application/json')) return fail('JSON required',415);
+  const payload = await bodyJson(request, 256);
+  const eventKey = payload?.event_id;
+  const path = payload?.path;
+  if (typeof eventKey !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(eventKey)) return fail('Invalid visit ID',400);
+  if (typeof path !== 'string' || path.length > 80) return fail('Invalid entry path',400);
+  let source = null;
+  if (path !== '/') {
+    if (!/^\/[a-z][a-z0-9_-]{0,39}\/?$/.test(path)) return fail('Invalid entry path',400);
+    const slug = path.replace(/^\/+|\/+$/g,'');
+    source = await env.DB.prepare('SELECT id,name FROM sources WHERE slug=? AND active=1').bind(slug).first();
+    if (!source) return fail('Unknown traffic source',404);
+  }
+  const visitor = visitorFrom(request);
+  const response = json({ok:true});
+  trackingCookies(response, request, visitor);
+  scheduleRecord(ctx, env, {
+    kind:'view', sourceId:source?.id ?? null, sourceName:source?.name ?? 'Direct',
+    buttonId:null, buttonName:null, visitorId:visitor.value, eventKey,
+    country:countryFrom(request), device:deviceType(request.headers.get('User-Agent') || '')
+  });
+  return response;
+}
+
 async function goOutbound(request, env, ctx, identifier) {
   if (!/^\d+$/.test(identifier)) return fail('Link not found', 404);
   const button = await env.DB.prepare('SELECT id, title, url, active FROM buttons WHERE id = ?').bind(Number(identifier)).first();
@@ -384,7 +426,7 @@ async function goOutbound(request, env, ctx, identifier) {
 }
 async function publicData(env) {
   const [profile, links] = await Promise.all([
-    env.DB.prepare('SELECT display_name,headline,bio,avatar_url,avatar_data,cover_image_url,cover_image_data,accent_color,avatar_text,avatar_background,avatar_shape,updated_at FROM settings WHERE id=1').first(),
+    env.DB.prepare('SELECT display_name,headline,bio,avatar_url,avatar_data,cover_image_url,cover_image_data,accent_color,avatar_text,avatar_background,avatar_shape,feature_first_link,updated_at FROM settings WHERE id=1').first(),
     env.DB.prepare('SELECT id,title,subtitle,accent,url,icon_mode,icon_url FROM buttons WHERE active=1 ORDER BY sort_order ASC,id ASC').all()
   ]);
   return json({ profile, links: links.results });
@@ -403,8 +445,9 @@ function verifyAdminPayload(path, method, data) {
     const avatar_data = safeProfileImage(data.avatar_data ?? '', 'Avatar');
     const favicon_data = safeFavicon(data.favicon_data ?? '');
     const accent_color = /^#[a-fA-F0-9]{6}$/.test(data.accent_color) ? data.accent_color : '#4267e9';
+    const feature_first_link = bool(data.feature_first_link);
     if (!display_name || (avatar_url && !validHttpUrl(avatar_url)) || (cover_image_url && !validHttpUrl(cover_image_url))) throw new Error('Please enter a valid name and image URLs');
-    return { display_name, headline, bio, avatar_url, avatar_data, cover_image_url, cover_image_data, accent_color, avatar_text, avatar_background, avatar_shape, favicon_data };
+    return { display_name, headline, bio, avatar_url, avatar_data, cover_image_url, cover_image_data, accent_color, avatar_text, avatar_background, avatar_shape, favicon_data, feature_first_link };
   }
   if (path === 'sources') {
     const name = text(data.name, 60);
@@ -505,8 +548,8 @@ async function adminApi(request, env, path, method) {
   }
   if (path === 'profile' && method === 'PUT') {
     const data = verifyAdminPayload(path, method, await bodyJson(request, 850000));
-    await env.DB.prepare(`UPDATE settings SET display_name=?,headline=?,bio=?,avatar_url=?,avatar_data=?,cover_image_url=?,cover_image_data=?,accent_color=?,avatar_text=?,avatar_background=?,avatar_shape=?,favicon_data=?,updated_at=? WHERE id=1`)
-      .bind(data.display_name,data.headline,data.bio,data.avatar_url,data.avatar_data,data.cover_image_url,data.cover_image_data,data.accent_color,data.avatar_text,data.avatar_background,data.avatar_shape,data.favicon_data,Date.now()).run();
+    await env.DB.prepare(`UPDATE settings SET display_name=?,headline=?,bio=?,avatar_url=?,avatar_data=?,cover_image_url=?,cover_image_data=?,accent_color=?,avatar_text=?,avatar_background=?,avatar_shape=?,favicon_data=?,feature_first_link=?,updated_at=? WHERE id=1`)
+      .bind(data.display_name,data.headline,data.bio,data.avatar_url,data.avatar_data,data.cover_image_url,data.cover_image_data,data.accent_color,data.avatar_text,data.avatar_background,data.avatar_shape,data.favicon_data,data.feature_first_link,Date.now()).run();
     return json({ ok: true });
   }
   const parts = path.split('/');
@@ -564,6 +607,7 @@ export default {
       if (pathname.startsWith('/button-icon/') && (method === 'GET' || method === 'HEAD')) return await buttonIcon(request,env,pathname.slice('/button-icon/'.length));
       if ((pathname === '/site-icon' || pathname === '/favicon.ico') && (method === 'GET' || method === 'HEAD')) return await siteIcon(request,env);
       if (pathname === '/api/public' && method === 'GET') return await publicData(env);
+      if (pathname === '/api/visit' && method === 'POST') return await recordVisitFromBrowser(request,env,ctx);
       if (pathname.startsWith('/api/admin/')) {
         if (!['GET','POST','PUT','PATCH','DELETE'].includes(method)) return fail('Method not allowed',405);
         const subpath = pathname.slice('/api/admin/'.length);

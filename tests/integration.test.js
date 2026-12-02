@@ -12,6 +12,7 @@ function makeD1() {
   sqlite.exec(readFileSync(new URL('../migrations/0003_button_icons.sql', import.meta.url), 'utf8'));
   sqlite.exec(readFileSync(new URL('../migrations/0004_profile_header.sql', import.meta.url), 'utf8'));
   sqlite.exec(readFileSync(new URL('../migrations/0005_notifications.sql', import.meta.url), 'utf8'));
+  sqlite.exec(readFileSync(new URL('../migrations/0006_featured_and_view_dedup.sql', import.meta.url), 'utf8'));
   function bindStatement(query, params) {
     const statement = sqlite.prepare(query);
     const values = params.map((value) => value === undefined ? null : value);
@@ -71,6 +72,10 @@ test('entry source and outbound button click count separately and preserve sourc
   assert.equal(visit.status,200);
   const rawCookie=visit.headers.get('set-cookie');
   const visitor=rawCookie.match(/lh_visitor=([^;]+)/)?.[1];
+  assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM events').get().n,0,'GET must not log a speculative page visit');
+  const visitCtx=ctx();
+  const confirmed=await worker.fetch(req('/api/visit',{method:'POST',cookie:`lh_visitor=${visitor}`,body:{path:'/source-one',event_id:'11111111-1111-4111-8111-111111111111'}}),env,visitCtx);
+  await visitCtx.settled();assert.equal(confirmed.status,200);
   const clickCtx=ctx();
   const click=await worker.fetch(req('/out/1',{cookie:`lh_source=1; lh_visitor=${visitor}`}),env,clickCtx);await clickCtx.settled();
   assert.equal(click.status,302);
@@ -235,10 +240,10 @@ test('individual analytics record deletion requires authentication and same-orig
 
 test('country metadata uses Cloudflare production country and local visits are unknown',async()=>{
   const {sqlite,env,ctx}=setup();
-  const prodReq=new Request(`${ORIGIN}/source-one`,{headers:{'User-Agent':'Mozilla/5.0','CF-IPCountry':'JP'}});
-  const run=ctx();await worker.fetch(prodReq,env,run);await run.settled();
+  const prod=new Request(`${ORIGIN}/api/visit`,{method:'POST',headers:{'User-Agent':'Mozilla/5.0','CF-IPCountry':'JP','Origin':ORIGIN,'Content-Type':'application/json'},body:JSON.stringify({path:'/source-one',event_id:'11111111-1111-4111-8111-111111111112'})});
+  const run=ctx();await worker.fetch(prod,env,run);await run.settled();
   assert.equal(sqlite.prepare('SELECT country FROM events ORDER BY id DESC LIMIT 1').get().country,'JP');
-  const local=new Request('http://localhost:8787/source-one',{headers:{'User-Agent':'Mozilla/5.0','CF-IPCountry':'NL'}});
+  const local=new Request('http://localhost:8787/api/visit',{method:'POST',headers:{'User-Agent':'Mozilla/5.0','CF-IPCountry':'NL','Origin':'http://localhost:8787','Content-Type':'application/json'},body:JSON.stringify({path:'/source-one',event_id:'11111111-1111-4111-8111-111111111113'})});
   const localCtx=ctx();await worker.fetch(local,env,localCtx);await localCtx.settled();
   assert.equal(sqlite.prepare('SELECT country FROM events ORDER BY id DESC LIMIT 1').get().country,null);
 });

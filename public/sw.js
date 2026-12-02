@@ -7,8 +7,8 @@ self.addEventListener('push', event => {
   const safeUrl = typeof payload.url === 'string' && payload.url.startsWith('/admn') ? payload.url : '/admn';
   event.waitUntil(self.registration.showNotification(String(payload.title).slice(0,100), {
     body: String(payload.body).slice(0,250),
-    icon: '/icons/admin-192.png?icon=clear-bg',
-    badge: '/icons/admin-192.png?icon=clear-bg',
+    icon: '/icons/notification-icon-192.png?v=1',
+    badge: '/icons/notification-badge-96.png?v=1',
     data: { url: safeUrl },
     tag: payload.tag || undefined,
   }));

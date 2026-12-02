@@ -9,6 +9,20 @@ if (typeof window !== 'undefined') {
   window.addEventListener('beforeinstallprompt', event => { if (!adminMode) return; event.preventDefault(); deferredInstall = event; document.getElementById('install-admin')?.removeAttribute('disabled'); });
   window.addEventListener('appinstalled', () => { deferredInstall = null; if (state.tab==='notifications') renderAdmin(); });
 }
+const viewEventId = globalThis.crypto?.randomUUID?.() || null;
+let visitConfirmed = false;
+async function confirmVisibleVisit() {
+  if (adminMode || visitConfirmed || !viewEventId) return;
+  if (document.visibilityState === 'prerender' || document.prerendering === true || document.visibilityState === 'hidden') {
+    document.addEventListener('visibilitychange', confirmVisibleVisit, {once:true});
+    return;
+  }
+  visitConfirmed = true;
+  try {
+    await fetch('/api/visit', {method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({event_id:viewEventId,path:location.pathname==='/index.html'?'/':location.pathname}),keepalive:true});
+  } catch (error) { console.warn('Visit tracking unavailable',error); }
+}
 const state = { notifications: null, pushDevice: null, adminLang: getAdminLanguage(), publicLang: storedPublicLanguage(), tab: 'overview', period: 'today', overview: null, profile: null, sources: [], buttons: [], busy: false, modal: null };
 
 const palette = [
@@ -86,11 +100,12 @@ function publicLanguageMenu(lang, t) {
   <div class="language-options" id="language-options" role="listbox" aria-label="${attr(t.language)}" hidden>${publicLanguages.map(([code,label])=>`<button type="button" role="option" aria-selected="${lang===code}" data-public-language="${code}" class="language-option${lang===code?' selected':''}"><span>${escapeHTML(label)}</span>${lang===code?'<span aria-hidden="true">✓</span>':''}</button>`).join('')}</div></div>`;
 }
 
-function linkCard(button, locale) {
-  return `<a class="public-link" href="/out/${button.id}" target="_blank" rel="noopener noreferrer" aria-label="${attr(locale.open)} ${attr(button.title)} ${attr(locale.newTab)}">
-    ${iconTile(button)}
+function linkCard(button, locale, featured = false) {
+  return `<a class="public-link${featured ? ' public-link-featured' : ''}" href="/out/${button.id}" target="_blank" rel="noopener noreferrer" aria-label="${attr(locale.open)} ${attr(button.title)} ${attr(locale.newTab)}">
+    ${featured ? `<span class="featured-tag" aria-hidden="true"><span>✦</span> ${escapeHTML(locale.featured)}</span>` : ''}
+    <span class="link-card-body">${iconTile(button)}
     <span class="public-link-text"><strong>${escapeHTML(button.title)}</strong><small>${escapeHTML(button.subtitle || locale.cardFallback)}</small></span>
-    <span class="public-link-arrow" aria-hidden="true">↗</span>
+    <span class="public-link-arrow" aria-hidden="true">↗</span></span>
   </a>`;
 }
 async function renderPublic() {
@@ -134,10 +149,12 @@ async function renderPublic() {
           </div>
         </header>
         <div class="profile-divider"><span>${escapeHTML(t.explore)}</span><span class="divider-line"></span></div>
-        <div class="public-groups"><div class="public-links">${links.length ? links.map((button)=>linkCard(button,t)).join('') : `
+        <div class="public-groups"><div class="public-links">${links.length ? links.map((button,index)=>linkCard(button,t,Boolean(profile.feature_first_link) && index===0)).join('') : `
           <div class="public-empty"><span class="public-empty-icon">↗</span><h3>${escapeHTML(t.emptyTitle)}</h3><p>${escapeHTML(t.emptyBody)}</p></div>`}</div></div>
         <footer class="public-footer"><span>${escapeHTML(t.footer)}</span><a class="public-footer-brand" href="/" aria-label="LinkHub home"><img src="/icons/admin-48.png?icon=clear-bg" alt="" width="26" height="26" decoding="async" /> <span>LINKHUB</span></a></footer>
       </main></div>`;
+    // Confirm only after a successful public API response and DOM render.
+    void confirmVisibleVisit();
     const toggle=qs('#language-toggle'),options=qs('#language-options');
     function closeLanguages() {options.hidden=true;toggle.setAttribute('aria-expanded','false');}
     toggle?.addEventListener('click',()=>{options.hidden=!options.hidden;toggle.setAttribute('aria-expanded',String(!options.hidden));});
@@ -173,12 +190,12 @@ function adminShell(content) {
       <div class="sidebar-spacer"></div>
       <a class="sidebar-visit" href="/" target="_blank" rel="noopener">View public page <span>↗</span></a>
       <button class="sidebar-logout" id="sign-out" data-sign-out>Sign out <span>→</span></button>
-      <div class="sidebar-version">LINKHUB · v0.5.4</div>
+      <div class="sidebar-version">LINKHUB · v0.6.0</div>
     </aside>
     <div class="dash-main">
       <header class="dash-topbar"><div class="dash-topbar-title">LINKHUB / <span>${escapeHTML(adminText(tabs.find((tab) => tab[0] === selected)[1],state.adminLang).toUpperCase())}</span></div><div class="dash-topbar-right"><div class="admin-language-menu language-menu"><button type="button" class="language-toggle" id="admin-language-toggle" aria-expanded="false" aria-haspopup="listbox" aria-label="Dashboard language"><span class="language-globe" aria-hidden="true">${globeSvg}</span><span>${state.adminLang==='uk'?'Українська':'English'}</span><span class="language-chevron" aria-hidden="true">${chevronSvg}</span></button><div class="language-options" id="admin-language-options" role="listbox" aria-label="Dashboard language" hidden>${[['en','English'],['uk','Українська']].map(([lang,label])=>`<button type="button" class="language-option${state.adminLang===lang?' selected':''}" role="option" aria-selected="${state.adminLang===lang}" data-admin-language="${lang}"><span>${label}</span>${state.adminLang===lang?'<span aria-hidden="true">✓</span>':''}</button>`).join('')}</div></div><span class="pill-live"><i></i> LIVE</span></div></header>
       <div class="dashboard-content">${content}</div>
-      <footer class="dash-footer">LinkHub v0.5.4 <span>·</span> Cloudflare Workers + D1 <span>·</span> Your data, your links.</footer>
+      <footer class="dash-footer">LinkHub v0.6.0 <span>·</span> Cloudflare Workers + D1 <span>·</span> Your data, your links.</footer>
     </div>
   </div>`;
 }
@@ -214,7 +231,7 @@ function overview() {
     <section class="dash-panel"><div class="panel-title-row"><div><h2>Traffic sources</h2><p>Visits by entry link</p></div><span class="panel-detail">SOURCE MIX</span></div>${trendRows(sources,summary.views.total,'views')}</section></div>
     <div class="dash-two-up"><section class="dash-panel"><div class="panel-title-row"><div><h2>Destination clicks</h2><p>Which buttons people open</p></div><span class="panel-detail">BUTTONS</span></div>${trendRows(buttons,summary.outbound.total,'clicks')}</section>
     <section class="dash-panel"><div class="panel-title-row"><div><h2>Visitor countries</h2><p>Based on Cloudflare's approximate location</p></div><span class="panel-detail">WORLDWIDE</span></div>${trendRows(countries.map(row=>({...row,name:countryName(row.name)})),summary.views.total,'views')}</section></div>
-    <section class="dash-panel"><div class="panel-title-row"><div><h2>Recent activity</h2><p>Latest tracked views and outbound clicks</p></div><span class="panel-detail">${recent.length} RECORDS</span></div>${tableMarkup(recent,[['#',(r,index)=>String(index+1)],['WHEN', (r) => `<span class="no-wrap">${escapeHTML(formatTime(r.occurred_at))}</span>`],['EVENT',(r)=> `<span class="event-pill ${r.kind === 'view' ? 'event-view':'event-outbound'}">${r.kind === 'view' ? 'Page view':'Outbound click'}</span>`],['ENTRY SOURCE',(r)=>escapeHTML(r.source_name)],['DESTINATION',(r)=>escapeHTML(r.button_name || '—')],['COUNTRY',(r)=>escapeHTML(countryName(r.country))],['DEVICE',(r)=>escapeHTML(r.device || 'Unknown')],['VISITOR',(r)=>`<code>${escapeHTML(r.visitor_id.slice(0,8))}…</code>`]],'Your first visit will appear here.')}</section>`;
+    <section class="dash-panel"><div class="panel-title-row"><div><h2>Recent activity</h2><p>Latest tracked views and outbound clicks</p></div><span class="panel-detail">${recent.length} RECORDS</span></div>${tableMarkup(recent,[['#',(r,index)=>String(index+1)],['WHEN', (r) => `<span class="no-wrap">${escapeHTML(formatTime(r.occurred_at))}</span>`],['EVENT',(r)=> `<span class="event-pill ${r.kind === 'view' ? 'event-view':'event-outbound'}">${r.kind === 'view' ? 'Page view':'Outbound click'}</span>`],['ENTRY SOURCE',(r)=>escapeHTML(r.source_name)],['DESTINATION',(r)=>escapeHTML(r.button_name || '—')],['COUNTRY',(r)=>escapeHTML(countryName(r.country))],['DEVICE',(r)=>escapeHTML(r.device || 'Unknown')],['VISITOR',(r)=>`<code>${escapeHTML(r.visitor_id.slice(0,8))}…</code>`],['ACTIONS',(r)=>`<button type="button" class="btn btn-danger-ghost event-delete-button" data-delete-event="${Number(r.id)}" aria-label="Delete event">Delete</button>`]],'Your first visit will appear here.')}</section>`;
 }
 async function metricDetails(metric) {
   const titles={views:'Page views',unique:'Unique visitors',outbound:'Outbound clicks'};
@@ -235,7 +252,7 @@ async function metricDetails(metric) {
     qsa('[data-delete-event]',box).forEach((button)=>button.addEventListener('click',()=>void confirmEventDeletion(Number(button.dataset.deleteEvent),metric)));
   }catch(error){const box=state.modal&&qs('.metric-detail-loading',state.modal);if(box)box.textContent=error.message;}
 }
-async function confirmEventDeletion(id, metric) {
+async function confirmEventDeletion(id, metric = null) {
   if (!Number.isSafeInteger(id) || id <= 0) return;
   modal('Delete analytics record?',`<p class="confirm-description">This event will be permanently deleted from analytics. All totals will be recalculated. This action cannot be undone.</p><div class="modal-actions"><button type="button" class="btn btn-outline" data-close>Cancel</button><button type="button" class="btn btn-danger" id="confirm-event-delete">Delete permanently</button></div>`);
   qs('#confirm-event-delete').addEventListener('click',async(event)=>{
@@ -245,7 +262,8 @@ async function confirmEventDeletion(id, metric) {
       state.overview=await api(`/api/admin/analytics?period=${state.period}`);
       renderAdmin();
       toast('Analytics record deleted');
-      await metricDetails(metric);
+      if (metric) await metricDetails(metric);
+      else closeModal();
     } catch(error){toast(error.message,'error');event.currentTarget.disabled=false;}
   });
 }
@@ -306,6 +324,9 @@ function appearanceTab() {
           <div><span class="file-field-title">Upload favicon</span><label class="file-picker" for="favicon-upload"><span class="file-picker-icon" aria-hidden="true">↑</span><span class="file-picker-action">Choose file</span><span class="file-picker-name" id="favicon-file-label">No file selected</span></label><input id="favicon-upload" class="visually-hidden-input" type="file" accept=".png,.webp,.ico,image/png,image/webp,image/x-icon,image/vnd.microsoft.icon" />
           <div class="favicon-action-row">${favicon}<button type="button" class="btn btn-outline" id="clear-favicon">Remove custom favicon</button></div></div></div>
         <input type="hidden" name="clear_favicon" value="0" />
+      </section>
+      <section class="appearance-inner-panel featured-setting"><h3>Featured link</h3><p>Highlight the first visible destination button with a larger blue card and a Featured label. The highlighted link follows your existing button order.</p>
+        <label class="featured-setting-toggle"><input type="checkbox" name="feature_first_link" value="1" ${item.feature_first_link?'checked':''}/><span><strong>Highlight first link</strong><small>Show a featured card on the public page</small></span></label>
       </section>
       <div class="form-row"><label>Accent color<input name="accent_color" type="color" value="${attr(item.accent_color || '#4267e9')}" /></label><p class="appearance-tip">Used for highlights, link arrows, focus indicators and interactive details.</p></div>
       <div class="form-bottom"><button class="btn btn-primary" type="submit">Save appearance</button></div></form></section>`;
@@ -819,6 +840,7 @@ function wireAdmin() {
 
   if(state.tab==='notifications') { wireNotifications(); enhanceNotificationSelects(); }
   qsa('[data-metric]').forEach((el)=>el.onclick=()=>void metricDetails(el.dataset.metric));
+  qsa('[data-delete-event]').forEach((el)=>el.addEventListener('click',()=>void confirmEventDeletion(Number(el.dataset.deleteEvent))));
   qsa('[data-period]').forEach((el)=>el.onclick=async()=>{
     state.period=el.dataset.period;
     try{state.overview=await api(`/api/admin/analytics?period=${state.period}`);renderAdmin();}
@@ -852,7 +874,7 @@ function wireAdmin() {
         favicon=await new Promise((resolve,reject) => { const reader=new FileReader(); reader.onload=()=>resolve(reader.result); reader.onerror=()=>reject(new Error('Could not read favicon'));reader.readAsDataURL(file); });
         if(/\.ico$/i.test(file.name) && !/^data:image\/(?:x-icon|vnd\.microsoft\.icon);/.test(favicon)) favicon=favicon.replace(/^data:[^;]+;/,'data:image/x-icon;');
       }
-      const data={...values, favicon_data:favicon,
+      const data={...values, feature_first_link: form.elements.feature_first_link.checked, favicon_data:favicon,
         cover_image_data:values.clear_cover_image==='1' ? '' : (state.profile?.cover_image_data || ''),
         avatar_data:values.clear_avatar_image==='1' ? '' : (state.profile?.avatar_data || '')};
       if(qs('#cover-upload')?.files?.[0]) data.cover_image_data=await readProfileFile(qs('#cover-upload').files[0]);

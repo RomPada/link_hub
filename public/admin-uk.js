@@ -25,6 +25,8 @@ const lexicon = {
   'Avatar text':'Літери аватара','Avatar background':'Фон аватара','Avatar shape':'Форма аватара','Rounded':'Заокруглений','Square':'Квадрат','Circle':'Коло',
   'Accent color':'Акцентний колір','Site favicon':'Фавікон сайту','Upload favicon':'Завантажити фавікон','Remove custom favicon':'Прибрати власний фавікон',
   'Display top brand':'Показувати логотип зверху','Display top tagline':'Показувати верхній підпис','Top-of-page elements':'Верхня панель сторінки',
+  'Featured link':'Головне посилання','Highlight first link':'Виділити перше посилання','Show a featured card on the public page':'Показувати головну картку на публічній сторінці',
+  'Highlight the first visible destination button with a larger blue card and a Featured label. The highlighted link follows your existing button order.':'Виділяє першу видиму кнопку більшою блакитною карткою. Якщо змінити порядок кнопок, головною стане нова перша.',
   'Save appearance':'Зберегти оформлення','Add a traffic source':'Додати джерело трафіку','Edit source':'Редагувати джерело',
   'Add a destination':'Додати посилання','Edit button':'Редагувати кнопку','Source name':'Назва джерела','Short URL slug':'Коротка адреса',
   'Button icon':'Іконка кнопки','Icon mode':'Режим іконки','Image URL':'URL зображення','Upload image':'Завантажити зображення','Default arrow':'Звичайна стрілка',

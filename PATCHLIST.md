@@ -1,5 +1,20 @@
 # LinkHub · Release Notes
 
+## v0.6.0 — Featured destination, reliable page views, notification badge
+
+- Added **Delete** actions to the Recent activity table with the existing confirmation dialog and authenticated deletion endpoint; analytics refreshes afterward.
+- Page views are now confirmed from a visible, successfully loaded public page rather than counted by the initial HTML GET request. This avoids bot/prefetch GET overcounting.
+- Added an event UUID and D1 unique index for idempotent view recording, plus an eight-second repeat-request guard per anonymous browser and source. Suppressed duplicate rows never generate additional push notifications.
+- Added an **Appearance → Featured link** switch, on by default, with a prominent blue gradient card and translated Featured badge for the first active destination in the current list order.
+- Added Android notification-specific artwork: a white geometric icon on navy for expanded alerts and a transparent white badge for the status bar. Existing PWA launcher icons and the configurable public favicon remain unchanged.
+- New additive migration: `migrations/0006_featured_and_view_dedup.sql`. Existing analytics rows, D1 relationships and push subscriptions are retained.
+- Added regression tests for browser-confirmed visits, repeated event keys, source-specific throttling, country/device collection, the appearance flag, and the notification badge.
+
+**Commit:** `feat: add featured link and deduplicate page visits`  
+**Tag:** `v0.6.0`
+
+---
+
 ## v0.5.4 — Remove unused UI styles and stale text resources
 
 - Removed 42 obsolete CSS rules / 44 selector entries associated with discontinued grouping, the previous public header and superseded navigation controls.

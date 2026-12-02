@@ -24,6 +24,7 @@ test('public landing renders visible sample buttons and all five interface langu
   const calls = [];
   globalThis.fetch = async (url) => {
     calls.push(url);
+    if(url==='/api/visit') return {ok:true,json:async()=>({ok:true})};
     return { ok:true, json:async() => ({ profile: {
       display_name:'Demo Profile',headline:'Everything in one place.',bio:'Follow, explore, and stay connected.',
       avatar_url:'',avatar_text:'DP',avatar_background:'#1a2b3c',avatar_shape:'square',
@@ -50,5 +51,6 @@ test('public landing renders visible sample buttons and all five interface langu
     assert.equal(document.documentElement.lang,code);
     assert.ok(app.innerHTML.includes(word),`${code} missing text: ${word}`);
   }
-  assert.equal(calls.every(path=>path==='/api/public'),true);
+  assert.equal(calls.filter(path=>path==='/api/visit').length,1,'Changing language does not log a new page visit');
+  assert.equal(calls.filter(path=>path==='/api/public').length,6);
 });

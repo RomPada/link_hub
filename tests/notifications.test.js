@@ -29,7 +29,7 @@ async function browserSubscription() {
 function removePrivate(sub){return {endpoint:sub.endpoint,keys:sub.keys};}
 function setupDatabase(){
   const db=new DatabaseSync(':memory:');
-  for(const num of ['0001_init','0002_public_identity','0003_button_icons','0004_profile_header','0005_notifications'])
+  for(const num of ['0001_init','0002_public_identity','0003_button_icons','0004_profile_header','0005_notifications','0006_featured_and_view_dedup'])
     db.exec(readFileSync(new URL(`../migrations/${num}.sql`,import.meta.url),'utf8'));
   function stmt(sql,parameters=[]){
     const query=db.prepare(sql);return {
@@ -143,12 +143,15 @@ test('new visitor push is delivered without changing page view counts, and repea
   globalThis.fetch=async(url,options)=>{sends.push({url,options});return new Response(null,{status:201})};
   try {
     const visitContext=ctx();const first=await worker.fetch(req('/source-one'),env,visitContext);
-    await visitContext.settle();assert.equal(first.status,200);assert.equal(sends.length,1);
+    await visitContext.settle();assert.equal(first.status,200);assert.equal(sends.length,0);
     const visitor=(first.headers.get('set-cookie')||'').match(/lh_visitor=([^;]+)/)?.[1];
+    const firstPost=ctx();
+    const confirmed=await worker.fetch(req('/api/visit','POST',{path:'/source-one',event_id:'11111111-1111-4111-8111-111111111111'},`lh_visitor=${visitor}`),env,firstPost);
+    await firstPost.settle();assert.equal(confirmed.status,200);assert.equal(sends.length,1);
     const againContext=ctx();
-    const repeat=await worker.fetch(req('/source-one','GET',null,`lh_visitor=${visitor}`),env,againContext);
+    const repeat=await worker.fetch(req('/api/visit','POST',{path:'/source-one',event_id:'11111111-1111-4111-8111-111111111112'},`lh_visitor=${visitor}`),env,againContext);
     await againContext.settle();assert.equal(repeat.status,200);assert.equal(sends.length,1);
-    assert.equal(db.prepare(`SELECT COUNT(*) AS n FROM events WHERE kind='view'`).get().n,2);
+    assert.equal(db.prepare(`SELECT COUNT(*) AS n FROM events WHERE kind='view'`).get().n,1);
   } finally {globalThis.fetch=baseFetch;}
 });
 
